@@ -1,32 +1,34 @@
 # Analysis history
 
-A snapshot is a saved copy of one analysis of one of your repositories, so you can come back to it later. Today the kinds are `dfd` (the data flow diagram) and `git` (the Git statistics). STRIDE and LINDDUN are planned: they are already shown as "Soon" in the interface and need only a new entry in the backend's kind registry (see "Adding a kind").
+Every time you open a repository's dashboard, RepoPrint saves that analysis, so you can come back to it later. An entry is a **whole analysis**: the data flow diagram and the Git statistics together, exactly as they were. There are no types, tabs or save buttons. STRIDE and LINDDUN are planned and will become more parts of the same entry (see "Adding a part").
 
-Code: `RepoPrint-Backend/app/services/history/` (storage, encryption, service), `app/routers/history.py` (endpoints) and `RepoPrint-Frontend/src/components/history/` (pages), `src/lib/api/history.ts` (client).
+Code: `RepoPrint-Backend/app/services/history/` (storage, encryption, service), `app/routers/history.py` (endpoints) and `RepoPrint-Frontend/src/components/history/` (pages), `src/lib/api/history.ts` (client), `src/lib/history-record.ts` (when to save).
 
-## What a user can do
+## What happens
 
-- **Save snapshot** (on `/repositories/<repo>/history`): choose the analyses to keep. The server runs them now.
-- **List** the snapshots of a repository, filtered by type. The list shows a summary of numbers and never opens the content.
-- **Open** one: the Git statistics use the same Team and Hygiene view as the dashboard, and a DFD shows its counts, the diagram preview and a table of every component.
-- **Delete** one. They also disappear when the repository is removed, when the account is deleted, and after the retention period.
-- `GET /me/export` includes each snapshot's metadata and summary.
+- **Saving is automatic.** Opening the dashboard of a repository that is yours builds the full diagram in the browser (configuration, plus the code when the code analysis service is available) and sends it to the backend, which adds the Git statistics itself and stores the entry. Nothing is shown to the user.
+- **Not repeated.** The same commit is not saved again within an hour (`HISTORY_MIN_INTERVAL_MINUTES`) when the earlier entry already has both parts. The frontend checks the entry summaries first, so a visit that saves nothing does not even build the diagram. A new commit, or a later visit, saves a new entry.
+- **Rolling.** A repository keeps its latest `HISTORY_MAX_PER_REPO` (50) entries; when full, the oldest one makes room, so the automatic save never stops working. Entries also expire after `HISTORY_RETENTION_DAYS` (365).
+- **If the diagram cannot be built** (no network to GitHub, no access), the Git statistics are still saved, and a later visit can save a fuller entry. A failure to save is never shown on the dashboard.
+- **The History page** (`/repositories/<repo>/history`, linked from the dashboard header) is one list: when, commit, a line per part, and when it expires. Entries can be deleted.
+- **Opening an entry** shows the dashboard as it was, with the same three tabs. The diagram tab is the **full diagram**, not the 10-component preview: the same view controls as the live diagram page (main flow, chosen components, whole diagram, filters, folder levels) in a read-only canvas with the same node inspector. The team tab is the existing Team and Hygiene view. Threat modeling says it is not available yet.
+- Entries are also removed when the repository is removed or the account is deleted, and `GET /me/export` lists their metadata and summary.
 
 ## Data model
 
-One MongoDB collection, `analysis_snapshots`, one document per snapshot:
+One MongoDB collection, `analysis_snapshots`, one document per entry:
 
 | Field | Stored as | Notes |
 |---|---|---|
 | `_id`, `user_id`, `repository_id` | text (UUIDs) | `user_id` and `repository_id` are the Postgres ids; every query filters on the owner |
-| `kind`, `schema_version` | text, number | which analysis, and the version of its format |
+| `kind`, `schema_version` | text, number | always `analysis` today |
 | `created_at`, `expires_at` | date | `expires_at` has a TTL index, so MongoDB deletes the document by itself |
-| `commit_sha`, `branch` | text or null | where the analysis was taken |
-| `summary` | document, **plain** | counts only (nodes, edges, commits, contributors...), so the list needs no decryption |
+| `commit_sha`, `branch` | text or null | from the Git statistics |
+| `summary` | document, **plain** | `parts` (which parts the entry has) and counts per part, so the list needs no decryption |
 | `crypto` | document | `key_id`, `wrapped_key`, `wrap_nonce`, `nonce`, `ciphertext` |
 | `payload_bytes` | number | size of the compressed content |
 
-The analysis itself (the full DFD graph, or the full Git activity) exists only inside `crypto.ciphertext`.
+The analysis itself (`{dfd, git}`) exists only inside `crypto.ciphertext`. Entries from the earlier per-type format (`kind` of `dfd` or `git`) are no longer listed; they expire on their own, or can be removed with `db.analysis_snapshots.deleteMany({kind: {$ne: "analysis"}})`.
 
 ## How the content is protected
 
@@ -43,7 +45,9 @@ Consequences:
 - **It does not protect against someone who has both the database and the master keys**, for example a compromised backend. That is the limit of any application-level encryption.
 - Reading a snapshot is the only moment the content is decrypted, and that read is audited (`history.read`, with ids only).
 
-Other protections: every operation is scoped to the signed-in user in the storage layer, someone else's repository or snapshot is a 404, identifiers must be plain strings (no query operators), responses are `Cache-Control: no-store` (and the Next proxy now forwards that header), the client never sends content to store (the server produces it), saving is rate limited and capped per repository, and errors never include connection details, keys or content.
+Other protections: every operation is scoped to the signed-in user in the storage layer, someone else's repository or entry is a 404, identifiers must be plain strings (no query operators), responses are `Cache-Control: no-store` (and the Next proxy forwards that header), saving is rate limited and the history is capped per repository, and errors never include connection details, keys or content.
+
+**What the client may send.** The Git statistics are always produced by the server and anything the client sends for them is ignored. The diagram is the exception: it is built in the browser (the configuration and the code are merged there; the server cannot rebuild it), so it arrives in the request body. It is therefore validated strictly before anything is stored: the shape, unique component ids, connections only between components that exist, a known producer, a size limit, and it must be about the repository the entry belongs to (the Git statistics are checked the same way). Fields the schema does not know are kept as they came, so the saved view matches what was seen. A user can only put data in their own history, never in anyone else's, and the diagram is rendered as text by React.
 
 ## Setup
 
@@ -62,7 +66,7 @@ HISTORY_ACTIVE_KEY_ID=k1
 - The MongoDB service publishes no port. To inspect it, use `docker compose exec mongo mongosh`.
 - The application user is created once, when the data volume is first created (`mongo/init-app-user.js`). If you add MongoDB to an existing setup that already has a `repoprint-mongo` volume, remove the volume or create the user by hand.
 
-Limits (backend settings): `HISTORY_RETENTION_DAYS` (365), `HISTORY_MAX_PER_REPO` (50), `HISTORY_MAX_PAYLOAD_BYTES` (12 MiB), `HISTORY_RATE_LIMIT` / `HISTORY_RATE_WINDOW_SECONDS` (10 per 60 s).
+Limits (backend settings): `HISTORY_RETENTION_DAYS` (365), `HISTORY_MAX_PER_REPO` (50, the oldest makes room), `HISTORY_MIN_INTERVAL_MINUTES` (60, the same commit is not saved again before then; 0 turns it off), `HISTORY_MAX_PAYLOAD_BYTES` (12 MiB), `HISTORY_RATE_LIMIT` / `HISTORY_RATE_WINDOW_SECONDS` (10 per 60 s).
 
 ## Rotating the master key
 
@@ -72,11 +76,13 @@ Limits (backend settings): `HISTORY_RETENTION_DAYS` (365), `HISTORY_MAX_PER_REPO
 
 Rotation only re-wraps each snapshot's data key. The encrypted content is never read or rewritten, and each record is one guarded write, so a run can be repeated.
 
-## Adding a kind
+## Adding a part
 
-1. Add an entry to `KINDS` in `app/services/history/kinds.py`: how to normalize the result, which counts go in the plain `summary`, and where the commit and branch come from.
-2. Add a producer to `PRODUCERS` in `app/routers/history.py`, calling the existing handler for that analysis (this keeps its rate limit, cache and private-repository access).
-3. In the frontend, add the kind to `AVAILABLE_KINDS` (moving it out of `RESERVED_KINDS`) in `src/lib/api/history.ts`, its summary and detail rendering, and `describeSummary`.
+An entry is made of parts (`dfd`, `git`). To add one (STRIDE, LINDDUN):
+
+1. Add an entry to `PARTS` in `app/services/history/kinds.py`: how to validate and normalize it, which counts go in the plain `summary`, and which repository, commit and branch it is about.
+2. Give `record_snapshot` in `app/routers/history.py` the data for it: either produce it on the server with the existing handler (keeps its rate limit, cache and private-repository access), or take it from the request body like the diagram.
+3. In the frontend, teach `src/lib/api/history.ts` its summary and payload, `describeParts` how to show it, and the saved page what to render in its tab.
 
 ## Tests
 
@@ -84,6 +90,7 @@ Backend: `uv run pytest`. The MongoDB tests empty their collection, so they only
 
 ## Not done yet
 
-- STRIDE and LINDDUN snapshots (waiting for those analyses to be in `dev`).
-- Comparing two snapshots.
-- Automated SQL-backed ownership tests run only with a Postgres test database (CI has one).
+- STRIDE and LINDDUN as parts of the entry (waiting for those analyses to be in `dev`).
+- Comparing two entries.
+- The SQL-backed ownership test runs only with a Postgres test database (CI has one).
+- Opening the dashboard of a repository for the first time runs the code analysis in the background so the entry has the full diagram. It is cached for 10 minutes and rate limited by the server, but it is real work on every visit that records something.
