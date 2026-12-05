@@ -6,6 +6,7 @@ RepoPrint runs unmodified third-party container images. They are pulled from the
 | --- | --- | --- | --- |
 | Keycloak | 26.8.1 (`quay.io/keycloak/keycloak`) | Apache License 2.0 | https://github.com/keycloak/keycloak |
 | PostgreSQL | 17 (`postgres:17-alpine`) | PostgreSQL License | https://www.postgresql.org/about/licence/ |
+| MongoDB Community Server | 8.0 (`mongo:8.0`) | Server Side Public License v1 | https://github.com/mongodb/mongo |
 | Mailpit (development only) | v1.27 (`axllent/mailpit`) | MIT | https://github.com/axllent/mailpit |
 
 The only Keycloak files in this repository are our own configuration: `keycloak/realm-export.json` and the login theme in `keycloak/themes/repoprint/`. The theme extends the stock `keycloak` login theme and adds its own styles, messages and the RepoPrint logo.

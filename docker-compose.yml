@@ -25,6 +25,28 @@ services:
       retries: 10
     restart: unless-stopped
 
+  mongo:
+    image: mongo:8.0
+    command: ["mongod", "--auth"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?define MONGO_ROOT_PASSWORD no .env}
+      # lidos por mongo/init-app-user.js, que cria o utilizador (sem poderes de administrador) que o backend usa
+      MONGO_DB: ${MONGO_DB:-repoprint}
+      MONGO_APP_USER: ${MONGO_APP_USER:-repoprint}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?define MONGO_APP_PASSWORD no .env}
+    volumes:
+      - repoprint-mongo:/data/db
+      - ./mongo/init-app-user.js:/docker-entrypoint-initdb.d/init-app-user.js:ro
+    # sem "ports": só o backend (a mesma rede do compose) chega ao MongoDB. Para o ver: docker compose exec mongo mongosh
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   migrate:
     image: repoprint-backend
     build:
@@ -106,11 +128,18 @@ services:
       GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET:-}
       GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
       GITHUB_APP_REDIRECT_URI: http://localhost:3000/api/github/app/callback
+      # histórico das análises: sem as chaves (ver docs/history.md) o histórico fica desligado e o resto da aplicação funciona
+      MONGO_URL: mongodb://${MONGO_APP_USER:-repoprint}:${MONGO_APP_PASSWORD:?define MONGO_APP_PASSWORD no .env}@mongo:27017/${MONGO_DB:-repoprint}?authSource=${MONGO_DB:-repoprint}
+      MONGO_DB: ${MONGO_DB:-repoprint}
+      HISTORY_MASTER_KEYS: ${HISTORY_MASTER_KEYS:-}
+      HISTORY_ACTIVE_KEY_ID: ${HISTORY_ACTIVE_KEY_ID:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      mongo:
+        condition: service_healthy
       keycloak:
         condition: service_healthy
     healthcheck:
@@ -145,3 +174,4 @@ services:
 
 volumes:
   repoprint-db:
+  repoprint-mongo:
