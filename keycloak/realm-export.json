@@ -21,7 +21,7 @@
     "starttls": "${KEYCLOAK_SMTP_STARTTLS}",
     "ssl": "${KEYCLOAK_SMTP_SSL}"
   },
-  "sslRequired": "external",
+  "sslRequired": "none",
   "passwordPolicy": "length(12) and notUsername(undefined) and notEmail(undefined)",
   "bruteForceProtected": true,
   "permanentLockout": false,
@@ -51,10 +51,12 @@
       "rootUrl": "http://localhost:3000",
       "baseUrl": "/login",
       "redirectUris": [
-        "http://localhost:3000/api/auth/callback"
+        "http://localhost:3000/api/auth/callback",
+        "http://mednat.ieeta.pt:8911/api/auth/callback"
       ],
       "webOrigins": [
-        "http://localhost:3000"
+        "http://localhost:3000",
+        "http://mednat.ieeta.pt:8911"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256"

@@ -1,0 +1,72 @@
+name: Deploy
+
+on:
+  push:
+    branches: [development]
+    paths:
+      - docker-compose.prod.yml
+      - keycloak/**
+      - mongo/**
+      - .github/workflows/cd.yml
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, repoprint-vm]
+    timeout-minutes: 20
+
+    env:
+      ENV_FILE: /home/gh-runner/repoprint/prod.env
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check env file
+        run: |
+          if [ ! -f "$ENV_FILE" ]; then
+            echo "::error::Falta o ficheiro $ENV_FILE na VM"
+            exit 1
+          fi
+
+      - name: Validate compose file
+        run: docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE" config --quiet
+
+      - name: Pull images
+        run: docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE" pull
+
+      - name: Start services
+        run: docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE" up -d --remove-orphans
+
+      - name: Health check
+        run: |
+          check() {
+            for attempt in $(seq 1 36); do
+              if curl -fsS -o /dev/null "$1"; then
+                echo "ok   $1"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "::error::$1 não respondeu em 3 minutos"
+            return 1
+          }
+          check http://localhost:8082/health
+          check http://localhost:8083/realms/repoprint
+          check http://localhost:8081/
+
+      - name: Show state on failure
+        if: failure()
+        run: |
+          docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE" ps -a
+          docker compose -f docker-compose.prod.yml --env-file "$ENV_FILE" logs --tail=80
+
+      - name: Remove old images
+        if: success()
+        run: docker image prune -f
