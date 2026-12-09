@@ -143,7 +143,9 @@ services:
       keycloak:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      # /health/ready (e não /health) para o backend só contar como saudável com o PostgreSQL, o Keycloak e o MongoDB a responder: assim
+      # o frontend não arranca por cima de uma dependência em baixo e o `docker compose ps` mostra logo que o backend não está pronto
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready')"]
       interval: 10s
       timeout: 3s
       retries: 5
