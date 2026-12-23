@@ -67,7 +67,7 @@ HISTORY_ACTIVE_KEY_ID=k1
 
 - Use only letters and digits in the two passwords: the backend receives its password inside a connection URL.
 - Generate a master key with `python -c "import os,base64; print(base64.b64encode(os.urandom(32)).decode())"`.
-- Without the keys the stack still starts, but the history endpoints answer 503: nothing is ever stored unencrypted.
+- The keys are required: `docker compose` refuses to start without them. A backend started without Docker and without the keys answers 503 on the history endpoints: nothing is ever stored unencrypted.
 - The MongoDB service publishes no port. To inspect it, use `docker compose exec mongo mongosh`.
 - The application user is created once, when the data volume is first created (`mongo/init-app-user.js`). If you add MongoDB to an existing setup that already has a `repoprint-mongo` volume, remove the volume or create the user by hand.
 

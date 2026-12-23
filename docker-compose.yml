@@ -128,11 +128,11 @@ services:
       GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET:-}
       GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
       GITHUB_APP_REDIRECT_URI: http://localhost:3000/api/github/app/callback
-      # histórico das análises: sem as chaves (ver docs/history.md) o histórico fica desligado e o resto da aplicação funciona
+      # histórico das análises: as chaves são obrigatórias (ver docs/history.md)
       MONGO_URL: mongodb://${MONGO_APP_USER:-repoprint}:${MONGO_APP_PASSWORD:?define MONGO_APP_PASSWORD no .env}@mongo:27017/${MONGO_DB:-repoprint}?authSource=${MONGO_DB:-repoprint}
       MONGO_DB: ${MONGO_DB:-repoprint}
-      HISTORY_MASTER_KEYS: ${HISTORY_MASTER_KEYS:-}
-      HISTORY_ACTIVE_KEY_ID: ${HISTORY_ACTIVE_KEY_ID:-}
+      HISTORY_MASTER_KEYS: ${HISTORY_MASTER_KEYS:?define HISTORY_MASTER_KEYS no .env}
+      HISTORY_ACTIVE_KEY_ID: ${HISTORY_ACTIVE_KEY_ID:?define HISTORY_ACTIVE_KEY_ID no .env}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

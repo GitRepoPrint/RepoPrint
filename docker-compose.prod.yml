@@ -125,8 +125,8 @@ services:
       GITHUB_APP_REDIRECT_URI: ${APP_PUBLIC_URL:?define APP_PUBLIC_URL}/api/github/app/callback
       MONGO_URL: mongodb://${MONGO_APP_USER:-repoprint}:${MONGO_APP_PASSWORD:?define MONGO_APP_PASSWORD}@mongo:27017/${MONGO_DB:-repoprint}?authSource=${MONGO_DB:-repoprint}
       MONGO_DB: ${MONGO_DB:-repoprint}
-      HISTORY_MASTER_KEYS: ${HISTORY_MASTER_KEYS:-}
-      HISTORY_ACTIVE_KEY_ID: ${HISTORY_ACTIVE_KEY_ID:-}
+      HISTORY_MASTER_KEYS: ${HISTORY_MASTER_KEYS:?define HISTORY_MASTER_KEYS no .env}
+      HISTORY_ACTIVE_KEY_ID: ${HISTORY_ACTIVE_KEY_ID:?define HISTORY_ACTIVE_KEY_ID no .env}
     ports:
       - "8082:8000"
     depends_on:
