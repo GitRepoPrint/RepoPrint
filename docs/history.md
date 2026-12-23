@@ -95,7 +95,7 @@ Backend: `uv run pytest`. The MongoDB tests empty their collection, so they only
 
 ## Not done yet
 
-- STRIDE and LINDDUN as parts of the entry (waiting for those analyses to be in `dev`).
+- STRIDE and LINDDUN as parts of the entry (both now run in the frontend; the entry does not store them yet).
 - Comparing two entries.
 - The SQL-backed ownership test runs only with a Postgres test database (CI has one).
 - Opening the dashboard of a repository for the first time runs the code analysis in the background so the entry has the full diagram. It is cached for 10 minutes and rate limited by the server, but it is real work on every visit that records something.

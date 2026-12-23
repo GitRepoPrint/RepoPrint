@@ -104,9 +104,13 @@ A view is a function of the graph, not a second analysis.
 - **Tests, docs, examples, scripts** (`tests`, `docs_src`, `examples`, `scripts`, `benchmarks`, `test_*`...) are removed for both views, with whatever only they used. Only code-analysis nodes are touched; a compose service called `docs` stays. (FastAPI: 229 components -> 18.)
 - **Fewer lines:** an `imports` edge already implied by a longer path is dropped; two-way `imports` become one line with two arrowheads; a data-flow edge is never dropped. Reachability never changes. Dependencies are drawn thin and dashed without a label, flows firm and labelled.
 
+## Branches and submodules
+
+The backend routes take `ref` (branch, tag or commit, default `HEAD`). When a repository has git submodules, `meta.stats.submodules` lists them as `{path, repo, sha, analyzed, reason, files_parsed}`, also when they are not analysed. With `submodules=true` (signed in only) each GitHub submodule is analysed at its pinned commit, at most 8, and merged under a `process:<path>` node: ids and paths are prefixed with the submodule path and `extra.submodule` names it. One that fails keeps its `reason` (`unsupported_host`, `over_limit`, `not_found`, `app_not_installed`, `rate_limited`, `failed`) and does not fail the rest. Submodules of submodules are only listed.
+
 ## Not in the schema
 
-Presentation and analysis concerns, derived on the client: `x`, `y` and handles (Dagre layout), `code` (`PR-003`), `subtitle`, and `classification` / `findingIds` / severities (future STRIDE/LINDDUN output, which references node ids).
+Presentation and analysis concerns, derived on the client: `x`, `y` and handles (Dagre layout), `code` (`PR-003`), `subtitle`, and `classification` / `findingIds` / severities (STRIDE and LINDDUN output, computed in the frontend, which references node ids).
 
 ## Overview producer (`src/lib/dfd/overview/`)
 
@@ -137,6 +141,6 @@ Keeping them equal: edit one and copy it over the other; `scripts/check-catalog-
 
 ## Status
 
-- **Done:** both producers, `combineGraphs`, the views, the shared catalog, the dashboard DFD tab and full canvas, the `/dfd` guards (cache, rate limit, concurrency cap).
-- **Known gaps:** the backend leaves `parent` empty (the client assigns it) and its non-process evidence is a note ("seen via psycopg2"), not a file and line. `/dfd` has no authentication yet. The Threats tab and report are still mock data.
+- **Done:** both producers, `combineGraphs`, the views, the shared catalog, the dashboard DFD tab and full canvas, the `/dfd` guards (cache, rate limit, concurrency cap), branches and submodules, and the STRIDE and LINDDUN engines that read the graph.
+- **Known gaps:** the backend leaves `parent` empty (the client assigns it) and its non-process evidence is a note ("seen via psycopg2"), not a file and line. Login is optional on `/dfd`; private repositories need it.
 - **Out of the MVP (decided with the team):** editing the diagram (the "user overlay": positions, manual nodes and edges, keyed by repository and node id) and the browser extension.
